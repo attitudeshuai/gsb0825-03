@@ -34,6 +34,25 @@ export class MaintenancePlan {
   @Column({ type: "date", nullable: true })
   actualDate?: Date;
 
+  @Column({ default: false })
+  recurring!: boolean;
+
+  @Column({ nullable: true })
+  parentId?: number | null;
+
+  @ManyToOne(() => MaintenancePlan, { nullable: true })
+  @JoinColumn({ name: "parentId" })
+  parent?: MaintenancePlan | null;
+
+  @Column({ type: "timestamp", nullable: true })
+  startedAt?: Date | null;
+
+  @Column({ type: "timestamp", nullable: true })
+  cancelledAt?: Date | null;
+
+  @Column({ type: "text", nullable: true })
+  cancelReason?: string | null;
+
   @Column({
     type: "enum",
     enum: ["pending", "in_progress", "completed", "cancelled"],

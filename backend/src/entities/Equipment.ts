@@ -53,6 +53,12 @@ export class Equipment {
   @Column({ type: "date", nullable: true })
   lastMaintenanceDate?: Date;
 
+  @Column({ type: "text", nullable: true })
+  scrapReason?: string | null;
+
+  @Column({ type: "timestamp", nullable: true })
+  scrappedAt?: Date | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

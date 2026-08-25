@@ -44,6 +44,7 @@ export const equipmentAPI = {
   create: (data: any) => api.post('/equipment', data),
   update: (id: number, data: any) => api.put(`/equipment/${id}`, data),
   delete: (id: number) => api.delete(`/equipment/${id}`),
+  scrap: (id: number, data: any) => api.post(`/equipment/${id}/scrap`, data),
   stats: () => api.get('/equipment/stats/summary'),
 }
 
@@ -53,8 +54,12 @@ export const maintenanceAPI = {
   create: (data: any) => api.post('/maintenance', data),
   update: (id: number, data: any) => api.put(`/maintenance/${id}`, data),
   delete: (id: number) => api.delete(`/maintenance/${id}`),
+  start: (id: number) => api.post(`/maintenance/${id}/start`),
+  cancel: (id: number, data: any) =>
+    api.post(`/maintenance/${id}/cancel`, data),
   execute: (id: number, data: any) =>
     api.post(`/maintenance/${id}/execute`, data),
+  reminders: () => api.get('/maintenance/reminders/due'),
   stats: () => api.get('/maintenance/stats/summary'),
 }
 
@@ -65,6 +70,8 @@ export const repairAPI = {
   update: (id: number, data: any) => api.put(`/repair/${id}`, data),
   delete: (id: number) => api.delete(`/repair/${id}`),
   assign: (id: number, data: any) => api.post(`/repair/${id}/assign`, data),
+  start: (id: number) => api.post(`/repair/${id}/start`),
+  cancel: (id: number, data: any) => api.post(`/repair/${id}/cancel`, data),
   complete: (id: number, data: any) => api.post(`/repair/${id}/complete`, data),
   stats: () => api.get('/repair/stats/summary'),
 }

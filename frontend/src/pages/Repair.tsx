@@ -38,7 +38,7 @@ import {
   AlertDialogOverlay,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck, FiUser } from 'react-icons/fi'
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck, FiUser, FiPlay, FiXCircle } from 'react-icons/fi'
 import { repairAPI, equipmentAPI, userAPI } from '../services/api'
 
 const statusMap: any = {
@@ -67,7 +67,9 @@ export default function Repair() {
   const [selectedRepair, setSelectedRepair] = useState<any>(null)
   const [completeModalOpen, setCompleteModalOpen] = useState(false)
   const [assignModalOpen, setAssignModalOpen] = useState(false)
+  const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [completeData, setCompleteData] = useState({ solution: '', cost: '' })
+  const [cancelReason, setCancelReason] = useState('')
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure()
@@ -195,6 +197,47 @@ export default function Repair() {
     }
   }
 
+  const handleStart = async (repair: any) => {
+    try {
+      await repairAPI.start(repair.id)
+      toast({ title: '已开始维修', status: 'success', duration: 2000 })
+      loadRepairs()
+    } catch (error: any) {
+      toast({
+        title: '操作失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
+  const handleCancel = (repair: any) => {
+    setSelectedRepair(repair)
+    setCancelReason('')
+    setCancelModalOpen(true)
+  }
+
+  const confirmCancel = async () => {
+    if (!cancelReason.trim()) {
+      toast({ title: '请填写取消原因', status: 'warning', duration: 2000 })
+      return
+    }
+    try {
+      await repairAPI.cancel(selectedRepair.id, { reason: cancelReason })
+      toast({ title: '报修单已取消', status: 'success', duration: 2000 })
+      setCancelModalOpen(false)
+      loadRepairs()
+    } catch (error: any) {
+      toast({
+        title: '取消失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
   const handleDelete = (id: number) => {
     setDeleteId(id)
     onDeleteOpen()
@@ -297,24 +340,54 @@ export default function Repair() {
                 <Td>
                   <HStack spacing={2}>
                     {repair.status === 'pending' && (
+                      <>
+                        <IconButton
+                          icon={<FiUser />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="blue"
+                          onClick={() => handleAssign(repair)}
+                          aria-label="派单"
+                        />
+                        <IconButton
+                          icon={<FiXCircle />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="red"
+                          onClick={() => handleCancel(repair)}
+                          aria-label="取消"
+                        />
+                      </>
+                    )}
+                    {repair.status === 'assigned' && (
                       <IconButton
-                        icon={<FiUser />}
+                        icon={<FiPlay />}
                         size="sm"
                         variant="ghost"
-                        colorScheme="blue"
-                        onClick={() => handleAssign(repair)}
-                        aria-label="派单"
+                        colorScheme="cyan"
+                        onClick={() => handleStart(repair)}
+                        aria-label="开始维修"
                       />
                     )}
-                    {(repair.status === 'assigned' || repair.status === 'in_progress') && (
-                      <IconButton
-                        icon={<FiCheck />}
-                        size="sm"
-                        variant="ghost"
-                        colorScheme="green"
-                        onClick={() => handleComplete(repair)}
-                        aria-label="完成"
-                      />
+                    {repair.status === 'in_progress' && (
+                      <>
+                        <IconButton
+                          icon={<FiCheck />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="green"
+                          onClick={() => handleComplete(repair)}
+                          aria-label="完成"
+                        />
+                        <IconButton
+                          icon={<FiXCircle />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="red"
+                          onClick={() => handleCancel(repair)}
+                          aria-label="取消"
+                        />
+                      </>
                     )}
                     <IconButton
                       icon={<FiEdit />}
@@ -385,11 +458,13 @@ export default function Repair() {
                     setFormData({ ...formData, equipmentId: e.target.value })
                   }
                 >
-                  {equipments.map((eq) => (
-                    <option key={eq.id} value={eq.id}>
-                      {eq.name}
-                    </option>
-                  ))}
+                  {equipments
+                    .filter((eq) => eq.status !== 'scrapped')
+                    .map((eq) => (
+                      <option key={eq.id} value={eq.id}>
+                        {eq.name}
+                      </option>
+                    ))}
                 </Select>
               </FormControl>
               <FormControl>
@@ -495,6 +570,32 @@ export default function Repair() {
             </Button>
             <Button colorScheme="green" onClick={confirmComplete}>
               确认完成
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={cancelModalOpen} onClose={() => setCancelModalOpen(false)}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>取消报修单</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <FormControl>
+              <FormLabel>取消原因</FormLabel>
+              <Textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="请填写取消原因（必填）"
+              />
+            </FormControl>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={() => setCancelModalOpen(false)}>
+              返回
+            </Button>
+            <Button colorScheme="red" onClick={confirmCancel}>
+              确认取消
             </Button>
           </ModalFooter>
         </ModalContent>
