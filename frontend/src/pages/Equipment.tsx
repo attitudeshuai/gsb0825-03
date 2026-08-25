@@ -38,7 +38,7 @@ import {
   AlertDialogOverlay,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiEye } from 'react-icons/fi'
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiEye, FiArchive } from 'react-icons/fi'
 import { equipmentAPI } from '../services/api'
 
 const statusMap: any = {
@@ -59,6 +59,9 @@ export default function Equipment() {
   const [isView, setIsView] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure()
+  const [scrapTarget, setScrapTarget] = useState<any>(null)
+  const [scrapReason, setScrapReason] = useState('')
+  const { isOpen: isScrapOpen, onOpen: onScrapOpen, onClose: onScrapClose } = useDisclosure()
   const cancelRef = useRef<any>()
   const toast = useToast()
   const { isOpen, onOpen, onClose } = useDisclosure()
@@ -154,6 +157,34 @@ export default function Equipment() {
     })
     setIsView(true)
     onOpen()
+  }
+
+  const handleScrap = (equipment: any) => {
+    setScrapTarget(equipment)
+    setScrapReason('')
+    onScrapOpen()
+  }
+
+  const confirmScrap = async () => {
+    if (!scrapTarget) return
+    try {
+      await equipmentAPI.scrap(scrapTarget.id, { reason: scrapReason })
+      toast({
+        title: '设备已报废，相关报修单和保养计划已自动取消',
+        status: 'success',
+        duration: 3000,
+      })
+      onScrapClose()
+      loadEquipments()
+    } catch (error: any) {
+      toast({
+        title: '报废失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+      onScrapClose()
+    }
   }
 
   const handleDelete = (id: number) => {
@@ -272,6 +303,16 @@ export default function Equipment() {
                       onClick={() => handleEdit(eq)}
                       aria-label="编辑"
                     />
+                    {eq.status !== 'scrapped' && (
+                      <IconButton
+                        icon={<FiArchive />}
+                        size="sm"
+                        variant="ghost"
+                        colorScheme="orange"
+                        onClick={() => handleScrap(eq)}
+                        aria-label="报废"
+                      />
+                    )}
                     <IconButton
                       icon={<FiTrash2 />}
                       size="sm"
@@ -427,6 +468,36 @@ export default function Equipment() {
                 {selectedEquipment ? '保存' : '创建'}
               </Button>
             )}
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={isScrapOpen} onClose={onScrapClose}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>设备报废</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Text mb={4}>
+              确定要报废设备「{scrapTarget?.name}（{scrapTarget?.code}）」吗？
+              报废后不能再报修或排保养计划，相关进行中的单据将自动取消。
+            </Text>
+            <FormControl>
+              <FormLabel>报废原因</FormLabel>
+              <Textarea
+                value={scrapReason}
+                onChange={(e) => setScrapReason(e.target.value)}
+                placeholder="请输入报废原因..."
+              />
+            </FormControl>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={onScrapClose}>
+              取消
+            </Button>
+            <Button colorScheme="orange" onClick={confirmScrap}>
+              确认报废
+            </Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

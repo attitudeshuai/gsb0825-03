@@ -95,6 +95,7 @@ export default function Dashboard() {
               <StatusItem label="预警" value={equipmentStats?.warning || 0} color="yellow" />
               <StatusItem label="故障" value={equipmentStats?.fault || 0} color="red" />
               <StatusItem label="保养中" value={equipmentStats?.maintenance || 0} color="blue" />
+              <StatusItem label="已报废" value={equipmentStats?.scrapped || 0} color="gray" />
             </SimpleGrid>
           </Box>
         </GridItem>

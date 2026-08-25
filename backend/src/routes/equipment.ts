@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { AppDataSource } from "../data-source";
 import { Equipment } from "../entities/Equipment";
+import { RepairRequest } from "../entities/RepairRequest";
+import { MaintenancePlan } from "../entities/MaintenancePlan";
 import { authenticateToken } from "../middleware/auth";
 
 const router = Router();
@@ -59,6 +61,7 @@ router.get("/stats/summary", authenticateToken, async (req, res) => {
     const warningCount = await equipmentRepository.count({ where: { status: "warning" } });
     const faultCount = await equipmentRepository.count({ where: { status: "fault" } });
     const maintenanceCount = await equipmentRepository.count({ where: { status: "maintenance" } });
+    const scrappedCount = await equipmentRepository.count({ where: { status: "scrapped" } });
 
     res.json({
       total,
@@ -66,6 +69,7 @@ router.get("/stats/summary", authenticateToken, async (req, res) => {
       warning: warningCount,
       fault: faultCount,
       maintenance: maintenanceCount,
+      scrapped: scrappedCount,
     });
   } catch (error) {
     res.status(500).json({ message: "获取统计数据失败", error });
@@ -131,6 +135,51 @@ router.delete("/:id", authenticateToken, async (req, res) => {
     res.json({ message: "删除成功" });
   } catch (error) {
     res.status(500).json({ message: "删除设备失败", error });
+  }
+});
+
+router.post("/:id/scrap", authenticateToken, async (req, res) => {
+  try {
+    const equipmentRepository = AppDataSource.getRepository(Equipment);
+    const equipment = await equipmentRepository.findOne({
+      where: { id: Number(req.params.id) },
+    });
+
+    if (!equipment) {
+      return res.status(404).json({ message: "设备不存在" });
+    }
+
+    if (equipment.status === "scrapped") {
+      return res.status(400).json({ message: "设备已报废，请勿重复操作" });
+    }
+
+    equipment.status = "scrapped";
+    equipment.scrappedAt = new Date();
+    equipment.scrapReason = req.body.reason || "";
+    await equipmentRepository.save(equipment);
+
+    // 报废后自动取消该设备所有进行中的报修单和保养计划
+    const repairRepository = AppDataSource.getRepository(RepairRequest);
+    await repairRepository
+      .createQueryBuilder()
+      .update(RepairRequest)
+      .set({ status: "cancelled" })
+      .where("equipmentId = :id", { id: equipment.id })
+      .andWhere("status IN ('pending', 'assigned', 'in_progress')")
+      .execute();
+
+    const planRepository = AppDataSource.getRepository(MaintenancePlan);
+    await planRepository
+      .createQueryBuilder()
+      .update(MaintenancePlan)
+      .set({ status: "cancelled" })
+      .where("equipmentId = :id", { id: equipment.id })
+      .andWhere("status IN ('pending', 'in_progress')")
+      .execute();
+
+    res.json({ message: "设备已报废", equipment });
+  } catch (error) {
+    res.status(500).json({ message: "设备报废失败", error });
   }
 });
 

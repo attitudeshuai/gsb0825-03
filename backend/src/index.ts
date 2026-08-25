@@ -7,7 +7,7 @@ import { User } from "./entities/User";
 import { Equipment } from "./entities/Equipment";
 import authRoutes from "./routes/auth";
 import equipmentRoutes from "./routes/equipment";
-import maintenanceRoutes from "./routes/maintenance";
+import maintenanceRoutes, { rolloverDuePlans } from "./routes/maintenance";
 import repairRoutes from "./routes/repair";
 import userRoutes from "./routes/users";
 
@@ -80,7 +80,21 @@ AppDataSource.initialize()
   .then(async () => {
     console.log("数据库连接成功");
     await initializeData();
-    
+
+    // 保养计划到期滚动：启动时触发一次，之后每小时检查一次
+    const rollover = async () => {
+      try {
+        const generated = await rolloverDuePlans();
+        if (generated > 0) {
+          console.log(`到期滚动：新生成 ${generated} 期保养计划`);
+        }
+      } catch (error) {
+        console.error("保养计划到期滚动失败:", error);
+      }
+    };
+    await rollover();
+    setInterval(rollover, 60 * 60 * 1000);
+
     app.listen(PORT, () => {
       console.log(`服务器运行在 http://localhost:${PORT}`);
     });

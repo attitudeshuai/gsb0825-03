@@ -112,6 +112,19 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
 router.post("/", authenticateToken, async (req: AuthRequest, res) => {
   try {
+    const equipmentRepository = AppDataSource.getRepository(Equipment);
+    const equipment = await equipmentRepository.findOne({
+      where: { id: Number(req.body.equipmentId) },
+    });
+
+    if (!equipment) {
+      return res.status(404).json({ message: "设备不存在" });
+    }
+
+    if (equipment.status === "scrapped") {
+      return res.status(400).json({ message: "设备已报废，不能再报修" });
+    }
+
     const repairRepository = AppDataSource.getRepository(RepairRequest);
     const repair = repairRepository.create(req.body) as unknown as RepairRequest;
     repair.requestNo = `RR${Date.now()}`;
@@ -120,7 +133,6 @@ router.post("/", authenticateToken, async (req: AuthRequest, res) => {
 
     const result = await repairRepository.save(repair);
 
-    const equipmentRepository = AppDataSource.getRepository(Equipment);
     await equipmentRepository.update(repair.equipmentId, { status: "fault" });
 
     res.status(201).json(result);
@@ -174,6 +186,10 @@ router.post("/:id/assign", authenticateToken, async (req, res) => {
       return res.status(404).json({ message: "报修单不存在" });
     }
 
+    if (repair.status !== "pending") {
+      return res.status(400).json({ message: "只有待派单的报修单才能派单" });
+    }
+
     repair.assigneeId = req.body.assigneeId;
     repair.status = "assigned";
     await repairRepository.save(repair);
@@ -181,6 +197,72 @@ router.post("/:id/assign", authenticateToken, async (req, res) => {
     res.json({ message: "派单成功", repair });
   } catch (error) {
     res.status(500).json({ message: "派单失败", error });
+  }
+});
+
+router.post("/:id/start", authenticateToken, async (req, res) => {
+  try {
+    const repairRepository = AppDataSource.getRepository(RepairRequest);
+    const repair = await repairRepository.findOne({
+      where: { id: Number(req.params.id) },
+    });
+
+    if (!repair) {
+      return res.status(404).json({ message: "报修单不存在" });
+    }
+
+    if (repair.status !== "assigned") {
+      return res.status(400).json({ message: "只有已派单的报修单才能开始维修" });
+    }
+
+    repair.status = "in_progress";
+    await repairRepository.save(repair);
+
+    res.json({ message: "已开始维修", repair });
+  } catch (error) {
+    res.status(500).json({ message: "开始维修失败", error });
+  }
+});
+
+router.post("/:id/cancel", authenticateToken, async (req, res) => {
+  try {
+    const repairRepository = AppDataSource.getRepository(RepairRequest);
+    const equipmentRepository = AppDataSource.getRepository(Equipment);
+
+    const repair = await repairRepository.findOne({
+      where: { id: Number(req.params.id) },
+    });
+
+    if (!repair) {
+      return res.status(404).json({ message: "报修单不存在" });
+    }
+
+    if (["completed", "cancelled"].includes(repair.status)) {
+      return res.status(400).json({ message: "已完成或已取消的报修单不能再取消" });
+    }
+
+    repair.status = "cancelled";
+    await repairRepository.save(repair);
+
+    // 取消后若设备无其他进行中的报修单，则恢复正常状态
+    const equipment = await equipmentRepository.findOne({
+      where: { id: repair.equipmentId },
+    });
+    if (equipment && equipment.status === "fault") {
+      const activeCount = await repairRepository
+        .createQueryBuilder("repair")
+        .where("repair.equipmentId = :equipmentId", { equipmentId: repair.equipmentId })
+        .andWhere("repair.status IN ('pending', 'assigned', 'in_progress')")
+        .getCount();
+      if (activeCount === 0) {
+        equipment.status = "normal";
+        await equipmentRepository.save(equipment);
+      }
+    }
+
+    res.json({ message: "报修单已取消", repair });
+  } catch (error) {
+    res.status(500).json({ message: "取消报修单失败", error });
   }
 });
 
@@ -195,6 +277,10 @@ router.post("/:id/complete", authenticateToken, async (req, res) => {
 
     if (!repair) {
       return res.status(404).json({ message: "报修单不存在" });
+    }
+
+    if (repair.status !== "in_progress") {
+      return res.status(400).json({ message: "只有维修中的报修单才能完成" });
     }
 
     repair.status = "completed";

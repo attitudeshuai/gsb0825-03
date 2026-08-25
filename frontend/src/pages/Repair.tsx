@@ -38,7 +38,7 @@ import {
   AlertDialogOverlay,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck, FiUser } from 'react-icons/fi'
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck, FiUser, FiPlay, FiX } from 'react-icons/fi'
 import { repairAPI, equipmentAPI, userAPI } from '../services/api'
 
 const statusMap: any = {
@@ -71,6 +71,8 @@ export default function Repair() {
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure()
+  const [cancelTarget, setCancelTarget] = useState<any>(null)
+  const { isOpen: isCancelOpen, onOpen: onCancelOpen, onClose: onCancelClose } = useDisclosure()
   const cancelRef = useRef<any>()
   const toast = useToast()
   const { isOpen, onOpen, onClose } = useDisclosure()
@@ -195,6 +197,44 @@ export default function Repair() {
     }
   }
 
+  const handleStart = async (repair: any) => {
+    try {
+      await repairAPI.start(repair.id)
+      toast({ title: '已开始维修', status: 'success', duration: 2000 })
+      loadRepairs()
+    } catch (error: any) {
+      toast({
+        title: '操作失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
+  const handleCancel = (repair: any) => {
+    setCancelTarget(repair)
+    onCancelOpen()
+  }
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return
+    try {
+      await repairAPI.cancel(cancelTarget.id)
+      toast({ title: '报修单已取消', status: 'success', duration: 2000 })
+      onCancelClose()
+      loadRepairs()
+    } catch (error: any) {
+      toast({
+        title: '取消失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+      onCancelClose()
+    }
+  }
+
   const handleDelete = (id: number) => {
     setDeleteId(id)
     onDeleteOpen()
@@ -217,7 +257,7 @@ export default function Repair() {
     setSelectedRepair(null)
     setFormData({
       title: '',
-      equipmentId: equipments[0]?.id || '',
+      equipmentId: equipments.find((eq) => eq.status !== 'scrapped')?.id || '',
       urgency: 'medium',
       description: '',
     })
@@ -306,7 +346,17 @@ export default function Repair() {
                         aria-label="派单"
                       />
                     )}
-                    {(repair.status === 'assigned' || repair.status === 'in_progress') && (
+                    {repair.status === 'assigned' && (
+                      <IconButton
+                        icon={<FiPlay />}
+                        size="sm"
+                        variant="ghost"
+                        colorScheme="cyan"
+                        onClick={() => handleStart(repair)}
+                        aria-label="开始维修"
+                      />
+                    )}
+                    {repair.status === 'in_progress' && (
                       <IconButton
                         icon={<FiCheck />}
                         size="sm"
@@ -314,6 +364,16 @@ export default function Repair() {
                         colorScheme="green"
                         onClick={() => handleComplete(repair)}
                         aria-label="完成"
+                      />
+                    )}
+                    {['pending', 'assigned', 'in_progress'].includes(repair.status) && (
+                      <IconButton
+                        icon={<FiX />}
+                        size="sm"
+                        variant="ghost"
+                        colorScheme="orange"
+                        onClick={() => handleCancel(repair)}
+                        aria-label="取消"
                       />
                     )}
                     <IconButton
@@ -385,11 +445,13 @@ export default function Repair() {
                     setFormData({ ...formData, equipmentId: e.target.value })
                   }
                 >
-                  {equipments.map((eq) => (
-                    <option key={eq.id} value={eq.id}>
-                      {eq.name}
-                    </option>
-                  ))}
+                  {equipments
+                    .filter((eq) => eq.status !== 'scrapped' || eq.id === Number(formData.equipmentId))
+                    .map((eq) => (
+                      <option key={eq.id} value={eq.id}>
+                        {eq.name}
+                      </option>
+                    ))}
                 </Select>
               </FormControl>
               <FormControl>
@@ -499,6 +561,31 @@ export default function Repair() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+
+      <AlertDialog
+        isOpen={isCancelOpen}
+        leastDestructiveRef={cancelRef}
+        onClose={onCancelClose}
+      >
+        <AlertDialogOverlay>
+          <AlertDialogContent>
+            <AlertDialogHeader fontSize="lg" fontWeight="bold">
+              取消报修单
+            </AlertDialogHeader>
+            <AlertDialogBody>
+              确定要取消报修单「{cancelTarget?.title}」吗？取消后不可恢复。
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <Button ref={cancelRef} onClick={onCancelClose}>
+                再想想
+              </Button>
+              <Button colorScheme="orange" onClick={confirmCancel} ml={3}>
+                确认取消
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialogOverlay>
+      </AlertDialog>
 
       <AlertDialog
         isOpen={isDeleteOpen}
