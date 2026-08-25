@@ -8,15 +8,36 @@ import {
   GridItem,
   Flex,
   Icon,
+  Badge,
 } from '@chakra-ui/react'
 import { useEffect, useState } from 'react'
-import { FiBox, FiCalendar, FiAlertTriangle, FiCheckCircle } from 'react-icons/fi'
+import { FiBox, FiCalendar, FiAlertTriangle, FiCheckCircle, FiBell } from 'react-icons/fi'
 import { equipmentAPI, maintenanceAPI, repairAPI } from '../services/api'
+
+const typeMap: any = {
+  daily: '日常保养',
+  weekly: '周保养',
+  monthly: '月保养',
+  quarterly: '季度保养',
+  yearly: '年度保养',
+}
+
+function getDueState(planDate: string) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const due = new Date(planDate)
+  due.setHours(0, 0, 0, 0)
+  const diff = Math.round((due.getTime() - today.getTime()) / 86400000)
+  if (diff < 0) return { label: `已逾期 ${-diff} 天`, color: 'red' }
+  if (diff === 0) return { label: '今日到期', color: 'orange' }
+  return { label: `${diff} 天后到期`, color: 'yellow' }
+}
 
 export default function Dashboard() {
   const [equipmentStats, setEquipmentStats] = useState<any>(null)
   const [maintenanceStats, setMaintenanceStats] = useState<any>(null)
   const [repairStats, setRepairStats] = useState<any>(null)
+  const [dueReminders, setDueReminders] = useState<any[]>([])
 
   useEffect(() => {
     loadStats()
@@ -24,14 +45,16 @@ export default function Dashboard() {
 
   const loadStats = async () => {
     try {
-      const [eqRes, mtRes, rpRes] = await Promise.all([
+      const [eqRes, mtRes, rpRes, reminderRes] = await Promise.all([
         equipmentAPI.stats(),
         maintenanceAPI.stats(),
         repairAPI.stats(),
+        maintenanceAPI.reminders(),
       ])
       setEquipmentStats(eqRes.data)
       setMaintenanceStats(mtRes.data)
       setRepairStats(rpRes.data)
+      setDueReminders(reminderRes.data.items || [])
     } catch (error) {
       console.error('加载统计数据失败', error)
     }
@@ -117,6 +140,53 @@ export default function Dashboard() {
           </Box>
         </GridItem>
       </Grid>
+
+      <Box
+        bg={useColorModeValue('white', 'gray.700')}
+        borderRadius="lg"
+        p={6}
+        boxShadow="sm"
+        mt="20px"
+      >
+        <Flex align="center" mb={4}>
+          <Icon as={FiBell} w={5} h={5} color="orange.500" mr={2} />
+          <Heading size="md">保养到期提醒</Heading>
+          {dueReminders.length > 0 && (
+            <Badge colorScheme="red" ml={3} fontSize="sm">
+              {dueReminders.length} 项待处理
+            </Badge>
+          )}
+        </Flex>
+        {dueReminders.length === 0 ? (
+          <Text color="gray.500">暂无到期或逾期的保养计划</Text>
+        ) : (
+          <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
+            {dueReminders.map((plan) => {
+              const dueState = getDueState(plan.planDate)
+              return (
+                <Flex
+                  key={plan.id}
+                  justify="space-between"
+                  align="center"
+                  p={3}
+                  borderRadius="md"
+                  bg={useColorModeValue('gray.50', 'gray.600')}
+                >
+                  <Box>
+                    <Text fontWeight="medium">
+                      {plan.equipment?.name} · {plan.name}
+                    </Text>
+                    <Text fontSize="sm" color="gray.500">
+                      {plan.planNo} | {typeMap[plan.type] || plan.type} | 计划日期 {plan.planDate?.split('T')[0]}
+                    </Text>
+                  </Box>
+                  <Badge colorScheme={dueState.color}>{dueState.label}</Badge>
+                </Flex>
+              )
+            })}
+          </SimpleGrid>
+        )}
+      </Box>
     </Box>
   )
 }

@@ -57,8 +57,17 @@ export class RepairRequest {
   @Column({ type: "text", nullable: true })
   solution?: string;
 
+  @Column({ type: "timestamp", nullable: true })
+  startedAt?: Date | null;
+
   @Column({ type: "date", nullable: true })
   completedAt?: Date;
+
+  @Column({ type: "timestamp", nullable: true })
+  cancelledAt?: Date | null;
+
+  @Column({ type: "text", nullable: true })
+  cancelReason?: string | null;
 
   @Column({ type: "decimal", nullable: true })
   cost?: number;

@@ -10,6 +10,7 @@ import equipmentRoutes from "./routes/equipment";
 import maintenanceRoutes from "./routes/maintenance";
 import repairRoutes from "./routes/repair";
 import userRoutes from "./routes/users";
+import { runMaintenanceScheduler } from "./utils/lifecycle";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -80,7 +81,11 @@ AppDataSource.initialize()
   .then(async () => {
     console.log("数据库连接成功");
     await initializeData();
-    
+    await runMaintenanceScheduler();
+    setInterval(() => {
+      void runMaintenanceScheduler();
+    }, 60 * 60 * 1000);
+
     app.listen(PORT, () => {
       console.log(`服务器运行在 http://localhost:${PORT}`);
     });
