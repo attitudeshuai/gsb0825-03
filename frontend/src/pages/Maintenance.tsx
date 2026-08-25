@@ -38,7 +38,13 @@ import {
   AlertDialogOverlay,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck } from 'react-icons/fi'
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck, FiPlay, FiX } from 'react-icons/fi'
+import {
+  Alert,
+  AlertIcon,
+  AlertTitle,
+  AlertDescription,
+} from '@chakra-ui/react'
 import { maintenanceAPI, equipmentAPI } from '../services/api'
 
 const statusMap: any = {
@@ -68,6 +74,9 @@ export default function Maintenance() {
   const [executeResult, setExecuteResult] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure()
+  const [cancelTarget, setCancelTarget] = useState<any>(null)
+  const { isOpen: isCancelOpen, onOpen: onCancelOpen, onClose: onCancelClose } = useDisclosure()
+  const [reminders, setReminders] = useState<any[]>([])
   const cancelRef = useRef<any>()
   const toast = useToast()
   const { isOpen, onOpen, onClose } = useDisclosure()
@@ -86,6 +95,19 @@ export default function Maintenance() {
     loadPlans()
     loadEquipments()
   }, [page, keyword, status])
+
+  useEffect(() => {
+    loadReminders()
+  }, [])
+
+  const loadReminders = async () => {
+    try {
+      const response = await maintenanceAPI.reminders()
+      setReminders(response.data.items)
+    } catch (error) {
+      console.error('加载到期提醒失败', error)
+    }
+  }
 
   const loadPlans = async () => {
     try {
@@ -150,6 +172,22 @@ export default function Maintenance() {
     onOpen()
   }
 
+  const handleStart = async (plan: any) => {
+    try {
+      await maintenanceAPI.start(plan.id)
+      toast({ title: '已开始保养', status: 'success', duration: 2000 })
+      loadPlans()
+      loadReminders()
+    } catch (error: any) {
+      toast({
+        title: '操作失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
   const handleExecute = (plan: any) => {
     setSelectedPlan(plan)
     setExecuteResult('')
@@ -159,11 +197,45 @@ export default function Maintenance() {
   const confirmExecute = async () => {
     try {
       await maintenanceAPI.execute(selectedPlan.id, { result: executeResult })
-      toast({ title: '执行完成', status: 'success', duration: 2000 })
+      toast({
+        title: '执行完成，已自动生成下一期计划',
+        status: 'success',
+        duration: 3000,
+      })
       setExecuteModalOpen(false)
       loadPlans()
-    } catch (error) {
-      toast({ title: '执行失败', status: 'error', duration: 2000 })
+      loadReminders()
+    } catch (error: any) {
+      toast({
+        title: '执行失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
+  const handleCancel = (plan: any) => {
+    setCancelTarget(plan)
+    onCancelOpen()
+  }
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return
+    try {
+      await maintenanceAPI.cancel(cancelTarget.id)
+      toast({ title: '保养计划已取消', status: 'success', duration: 2000 })
+      onCancelClose()
+      loadPlans()
+      loadReminders()
+    } catch (error: any) {
+      toast({
+        title: '取消失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+      onCancelClose()
     }
   }
 
@@ -189,7 +261,7 @@ export default function Maintenance() {
     setSelectedPlan(null)
     setFormData({
       name: '',
-      equipmentId: equipments[0]?.id || '',
+      equipmentId: equipments.find((eq) => eq.status !== 'scrapped')?.id || '',
       type: 'monthly',
       planDate: new Date().toISOString().split('T')[0],
       executor: '',
@@ -211,6 +283,24 @@ export default function Maintenance() {
           新增计划
         </Button>
       </Flex>
+
+      {reminders.length > 0 && (
+        <Alert status="warning" borderRadius="lg" mb={6}>
+          <AlertIcon />
+          <Box>
+            <AlertTitle>保养到期提醒（{reminders.length}）</AlertTitle>
+            <AlertDescription>
+              {reminders
+                .map((p) => {
+                  const date = p.planDate?.split('T')[0]
+                  const label = p.overdue ? '已逾期' : p.dueToday ? '今天到期' : `${date} 到期`
+                  return `${p.equipment?.name || ''}《${p.name}》${label}`
+                })
+                .join('；')}
+            </AlertDescription>
+          </Box>
+        </Alert>
+      )}
 
       <Flex mb={6} gap={4}>
         <InputGroup maxW="300px">
@@ -268,12 +358,32 @@ export default function Maintenance() {
                   <HStack spacing={2}>
                     {plan.status === 'pending' && (
                       <IconButton
+                        icon={<FiPlay />}
+                        size="sm"
+                        variant="ghost"
+                        colorScheme="blue"
+                        onClick={() => handleStart(plan)}
+                        aria-label="开始保养"
+                      />
+                    )}
+                    {plan.status === 'in_progress' && (
+                      <IconButton
                         icon={<FiCheck />}
                         size="sm"
                         variant="ghost"
                         colorScheme="green"
                         onClick={() => handleExecute(plan)}
-                        aria-label="执行"
+                        aria-label="完成"
+                      />
+                    )}
+                    {['pending', 'in_progress'].includes(plan.status) && (
+                      <IconButton
+                        icon={<FiX />}
+                        size="sm"
+                        variant="ghost"
+                        colorScheme="orange"
+                        onClick={() => handleCancel(plan)}
+                        aria-label="取消"
                       />
                     )}
                     <IconButton
@@ -345,11 +455,13 @@ export default function Maintenance() {
                     setFormData({ ...formData, equipmentId: e.target.value })
                   }
                 >
-                  {equipments.map((eq) => (
-                    <option key={eq.id} value={eq.id}>
-                      {eq.name}
-                    </option>
-                  ))}
+                  {equipments
+                    .filter((eq) => eq.status !== 'scrapped' || eq.id === Number(formData.equipmentId))
+                    .map((eq) => (
+                      <option key={eq.id} value={eq.id}>
+                        {eq.name}
+                      </option>
+                    ))}
                 </Select>
               </FormControl>
               <FormControl>
@@ -420,7 +532,7 @@ export default function Maintenance() {
       <Modal isOpen={executeModalOpen} onClose={() => setExecuteModalOpen(false)}>
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader>执行保养</ModalHeader>
+          <ModalHeader>完成保养</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
             <FormControl>
@@ -442,6 +554,31 @@ export default function Maintenance() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+
+      <AlertDialog
+        isOpen={isCancelOpen}
+        leastDestructiveRef={cancelRef}
+        onClose={onCancelClose}
+      >
+        <AlertDialogOverlay>
+          <AlertDialogContent>
+            <AlertDialogHeader fontSize="lg" fontWeight="bold">
+              取消保养计划
+            </AlertDialogHeader>
+            <AlertDialogBody>
+              确定要取消保养计划「{cancelTarget?.name}」吗？取消后不可恢复。
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <Button ref={cancelRef} onClick={onCancelClose}>
+                再想想
+              </Button>
+              <Button colorScheme="orange" onClick={confirmCancel} ml={3}>
+                确认取消
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialogOverlay>
+      </AlertDialog>
 
       <AlertDialog
         isOpen={isDeleteOpen}
