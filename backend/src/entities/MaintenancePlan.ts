@@ -1,0 +1,61 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from "typeorm";
+import { Equipment } from "./Equipment";
+
+export type MaintenanceType = "daily" | "weekly" | "monthly" | "quarterly" | "yearly";
+export type MaintenanceStatus = "pending" | "in_progress" | "completed" | "cancelled";
+
+@Entity()
+export class MaintenancePlan {
+  @PrimaryGeneratedColumn()
+  id!: number;
+
+  @Column()
+  planNo!: string;
+
+  @Column()
+  name!: string;
+
+  @Column()
+  equipmentId!: number;
+
+  @ManyToOne(() => Equipment)
+  @JoinColumn({ name: "equipmentId" })
+  equipment!: Equipment;
+
+  @Column({
+    type: "enum",
+    enum: ["daily", "weekly", "monthly", "quarterly", "yearly"],
+  })
+  type!: MaintenanceType;
+
+  @Column({ type: "date" })
+  planDate!: Date;
+
+  @Column({ type: "date", nullable: true })
+  actualDate?: Date;
+
+  @Column({
+    type: "enum",
+    enum: ["pending", "in_progress", "completed", "cancelled"],
+    default: "pending",
+  })
+  status!: MaintenanceStatus;
+
+  @Column({ nullable: true })
+  executor?: string;
+
+  @Column({ type: "text", nullable: true })
+  content?: string;
+
+  @Column({ type: "text", nullable: true })
+  remark?: string;
+
+  @Column({ type: "text", nullable: true })
+  result?: string;
+
+  @CreateDateColumn()
+  createdAt!: Date;
+
+  @UpdateDateColumn()
+  updatedAt!: Date;
+}
