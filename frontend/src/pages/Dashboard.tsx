@@ -8,15 +8,26 @@ import {
   GridItem,
   Flex,
   Icon,
+  Badge,
+  HStack,
 } from '@chakra-ui/react'
 import { useEffect, useState } from 'react'
-import { FiBox, FiCalendar, FiAlertTriangle, FiCheckCircle } from 'react-icons/fi'
+import { FiBox, FiCalendar, FiAlertTriangle, FiCheckCircle, FiBell } from 'react-icons/fi'
 import { equipmentAPI, maintenanceAPI, repairAPI } from '../services/api'
+
+const typeMap: any = {
+  daily: '日常保养',
+  weekly: '周保养',
+  monthly: '月保养',
+  quarterly: '季度保养',
+  yearly: '年度保养',
+}
 
 export default function Dashboard() {
   const [equipmentStats, setEquipmentStats] = useState<any>(null)
   const [maintenanceStats, setMaintenanceStats] = useState<any>(null)
   const [repairStats, setRepairStats] = useState<any>(null)
+  const [dueReminders, setDueReminders] = useState<any[]>([])
 
   useEffect(() => {
     loadStats()
@@ -24,14 +35,16 @@ export default function Dashboard() {
 
   const loadStats = async () => {
     try {
-      const [eqRes, mtRes, rpRes] = await Promise.all([
+      const [eqRes, mtRes, rpRes, dueRes] = await Promise.all([
         equipmentAPI.stats(),
         maintenanceAPI.stats(),
         repairAPI.stats(),
+        maintenanceAPI.reminders({ days: 7 }),
       ])
       setEquipmentStats(eqRes.data)
       setMaintenanceStats(mtRes.data)
       setRepairStats(rpRes.data)
+      setDueReminders(dueRes.data.items || [])
     } catch (error) {
       console.error('加载统计数据失败', error)
     }
@@ -117,6 +130,57 @@ export default function Dashboard() {
           </Box>
         </GridItem>
       </Grid>
+
+      <Box
+        bg={useColorModeValue('white', 'gray.700')}
+        borderRadius="lg"
+        p={6}
+        boxShadow="sm"
+        mt="20px"
+      >
+        <Flex align="center" mb={4}>
+          <Icon as={FiBell} color="orange.500" mr={2} />
+          <Heading size="md">保养到期提醒</Heading>
+          <Badge ml={3} colorScheme="orange" borderRadius="full">
+            {dueReminders.length}
+          </Badge>
+        </Flex>
+        {dueReminders.length === 0 ? (
+          <Text color="gray.500">近 7 天内暂无到期或逾期的保养计划</Text>
+        ) : (
+          <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
+            {dueReminders.map((plan) => (
+              <Flex
+                key={plan.id}
+                align="center"
+                justify="space-between"
+                p={3}
+                borderWidth="1px"
+                borderRadius="md"
+                borderColor={plan.overdue ? 'red.200' : 'orange.200'}
+                bg={plan.overdue ? 'red.50' : 'orange.50'}
+              >
+                <Box>
+                  <Text fontWeight="medium">{plan.name}</Text>
+                  <Text fontSize="sm" color="gray.500">
+                    {plan.equipment?.name || '-'} · {typeMap[plan.type] || plan.type} ·{' '}
+                    {String(plan.planDate).split('T')[0]}
+                  </Text>
+                </Box>
+                <HStack>
+                  {plan.overdue ? (
+                    <Badge colorScheme="red">已逾期 {Math.abs(plan.daysUntilDue)} 天</Badge>
+                  ) : plan.daysUntilDue === 0 ? (
+                    <Badge colorScheme="orange">今日到期</Badge>
+                  ) : (
+                    <Badge colorScheme="yellow">{plan.daysUntilDue} 天后到期</Badge>
+                  )}
+                </HStack>
+              </Flex>
+            ))}
+          </SimpleGrid>
+        )}
+      </Box>
     </Box>
   )
 }

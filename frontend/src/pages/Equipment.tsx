@@ -38,7 +38,7 @@ import {
   AlertDialogOverlay,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiEye } from 'react-icons/fi'
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiEye, FiSlash } from 'react-icons/fi'
 import { equipmentAPI } from '../services/api'
 
 const statusMap: any = {
@@ -57,6 +57,8 @@ export default function Equipment() {
   const [page, setPage] = useState(1)
   const [selectedEquipment, setSelectedEquipment] = useState<any>(null)
   const [isView, setIsView] = useState(false)
+  const [scrapModalOpen, setScrapModalOpen] = useState(false)
+  const [scrapReason, setScrapReason] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure()
   const cancelRef = useRef<any>()
@@ -159,6 +161,28 @@ export default function Equipment() {
   const handleDelete = (id: number) => {
     setDeleteId(id)
     onDeleteOpen()
+  }
+
+  const handleScrap = (equipment: any) => {
+    setSelectedEquipment(equipment)
+    setScrapReason('')
+    setScrapModalOpen(true)
+  }
+
+  const confirmScrap = async () => {
+    try {
+      await equipmentAPI.scrap(selectedEquipment.id, { scrapReason })
+      toast({ title: '设备已报废', status: 'success', duration: 2000 })
+      setScrapModalOpen(false)
+      loadEquipments()
+    } catch (error: any) {
+      toast({
+        title: '报废失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
   }
 
   const confirmDelete = async () => {
@@ -272,6 +296,16 @@ export default function Equipment() {
                       onClick={() => handleEdit(eq)}
                       aria-label="编辑"
                     />
+                    {eq.status !== 'scrapped' && (
+                      <IconButton
+                        icon={<FiSlash />}
+                        size="sm"
+                        variant="ghost"
+                        colorScheme="orange"
+                        onClick={() => handleScrap(eq)}
+                        aria-label="报废"
+                      />
+                    )}
                     <IconButton
                       icon={<FiTrash2 />}
                       size="sm"
@@ -396,6 +430,7 @@ export default function Equipment() {
                 <FormLabel>状态</FormLabel>
                 <Select
                   value={formData.status}
+                  isDisabled={isView || !!selectedEquipment}
                   onChange={(e) =>
                     setFormData({ ...formData, status: e.target.value })
                   }
@@ -404,8 +439,13 @@ export default function Equipment() {
                   <option value="warning">预警</option>
                   <option value="fault">故障</option>
                   <option value="maintenance">保养中</option>
-                  <option value="scrapped">已报废</option>
+                  {selectedEquipment && <option value="scrapped">已报废</option>}
                 </Select>
+                {selectedEquipment && !isView && (
+                  <Text fontSize="xs" color="gray.500" mt={1}>
+                    状态由报修、保养、报废等操作自动流转，不可在此直接修改
+                  </Text>
+                )}
               </FormControl>
               <FormControl gridColumn="span 2" isReadOnly={isView}>
                 <FormLabel>描述</FormLabel>
@@ -427,6 +467,35 @@ export default function Equipment() {
                 {selectedEquipment ? '保存' : '创建'}
               </Button>
             )}
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={scrapModalOpen} onClose={() => setScrapModalOpen(false)}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>设备报废</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Text mb={4} color="gray.600">
+              报废后该设备将无法再提交报修或安排保养，且其下未完成的报修单与保养计划将被自动取消。
+            </Text>
+            <FormControl>
+              <FormLabel>报废原因</FormLabel>
+              <Textarea
+                value={scrapReason}
+                onChange={(e) => setScrapReason(e.target.value)}
+                placeholder="请输入报废原因..."
+              />
+            </FormControl>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={() => setScrapModalOpen(false)}>
+              取消
+            </Button>
+            <Button colorScheme="orange" onClick={confirmScrap}>
+              确认报废
+            </Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

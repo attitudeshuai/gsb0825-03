@@ -57,6 +57,12 @@ export class RepairRequest {
   @Column({ type: "text", nullable: true })
   solution?: string;
 
+  @Column({ type: "text", nullable: true })
+  cancelReason?: string;
+
+  @Column({ type: "timestamp", nullable: true })
+  startedAt?: Date;
+
   @Column({ type: "date", nullable: true })
   completedAt?: Date;
 

@@ -47,6 +47,12 @@ export class Equipment {
   @Column({ nullable: true })
   responsiblePerson?: string;
 
+  @Column({ type: "text", nullable: true })
+  scrapReason?: string;
+
+  @Column({ type: "date", nullable: true })
+  scrappedAt?: Date;
+
   @Column({ default: 0 })
   maintenanceCount!: number;
 
