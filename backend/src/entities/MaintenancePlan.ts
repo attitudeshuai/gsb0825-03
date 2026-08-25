@@ -53,6 +53,13 @@ export class MaintenancePlan {
   @Column({ type: "text", nullable: true })
   result?: string;
 
+  @Column({ nullable: true })
+  parentPlanId?: number;
+
+  @ManyToOne(() => MaintenancePlan, { nullable: true })
+  @JoinColumn({ name: "parentPlanId" })
+  parentPlan?: MaintenancePlan;
+
   @CreateDateColumn()
   createdAt!: Date;
 

@@ -8,18 +8,22 @@ import {
   GridItem,
   Flex,
   Icon,
+  Badge,
+  HStack,
 } from '@chakra-ui/react'
 import { useEffect, useState } from 'react'
-import { FiBox, FiCalendar, FiAlertTriangle, FiCheckCircle } from 'react-icons/fi'
-import { equipmentAPI, maintenanceAPI, repairAPI } from '../services/api'
+import { FiBox, FiCalendar, FiAlertTriangle, FiCheckCircle, FiBell } from 'react-icons/fi'
+import { equipmentAPI, maintenanceAPI, repairAPI, notificationAPI } from '../services/api'
 
 export default function Dashboard() {
   const [equipmentStats, setEquipmentStats] = useState<any>(null)
   const [maintenanceStats, setMaintenanceStats] = useState<any>(null)
   const [repairStats, setRepairStats] = useState<any>(null)
+  const [notifications, setNotifications] = useState<any[]>([])
 
   useEffect(() => {
     loadStats()
+    loadNotifications()
   }, [])
 
   const loadStats = async () => {
@@ -34,6 +38,15 @@ export default function Dashboard() {
       setRepairStats(rpRes.data)
     } catch (error) {
       console.error('加载统计数据失败', error)
+    }
+  }
+
+  const loadNotifications = async () => {
+    try {
+      const res = await notificationAPI.list({ pageSize: 5, unreadOnly: 'true' })
+      setNotifications(res.data.items || [])
+    } catch (error) {
+      // silently fail
     }
   }
 
@@ -90,11 +103,12 @@ export default function Dashboard() {
             <Heading size="md" mb={4}>
               设备状态分布
             </Heading>
-            <SimpleGrid columns={2} gap={4}>
+            <SimpleGrid columns={3} gap={4}>
               <StatusItem label="正常" value={equipmentStats?.normal || 0} color="green" />
               <StatusItem label="预警" value={equipmentStats?.warning || 0} color="yellow" />
               <StatusItem label="故障" value={equipmentStats?.fault || 0} color="red" />
               <StatusItem label="保养中" value={equipmentStats?.maintenance || 0} color="blue" />
+              <StatusItem label="已报废" value={equipmentStats?.scrapped || 0} color="gray" />
             </SimpleGrid>
           </Box>
         </GridItem>
@@ -108,12 +122,80 @@ export default function Dashboard() {
             <Heading size="md" mb={4}>
               报修单状态
             </Heading>
-            <SimpleGrid columns={2} gap={4}>
+            <SimpleGrid columns={3} gap={4}>
               <StatusItem label="待派单" value={repairStats?.pending || 0} color="gray" />
               <StatusItem label="已派单" value={repairStats?.assigned || 0} color="blue" />
               <StatusItem label="维修中" value={repairStats?.inProgress || 0} color="orange" />
               <StatusItem label="已完成" value={repairStats?.completed || 0} color="green" />
+              <StatusItem label="已取消" value={repairStats?.cancelled || 0} color="gray" />
             </SimpleGrid>
+          </Box>
+        </GridItem>
+      </Grid>
+
+      <Grid templateColumns={{ base: '1fr', xl: 'repeat(2, 1fr)' }} gap="20px" mt="20px">
+        <GridItem colSpan={1}>
+          <Box
+            bg={useColorModeValue('white', 'gray.700')}
+            borderRadius="lg"
+            p={6}
+            boxShadow="sm"
+          >
+            <Heading size="md" mb={4}>
+              保养计划状态
+            </Heading>
+            <SimpleGrid columns={3} gap={4}>
+              <StatusItem label="待执行" value={maintenanceStats?.pending || 0} color="orange" />
+              <StatusItem label="执行中" value={maintenanceStats?.inProgress || 0} color="blue" />
+              <StatusItem label="已完成" value={maintenanceStats?.completed || 0} color="green" />
+              <StatusItem label="已取消" value={maintenanceStats?.cancelled || 0} color="gray" />
+            </SimpleGrid>
+          </Box>
+        </GridItem>
+        <GridItem colSpan={1}>
+          <Box
+            bg={useColorModeValue('white', 'gray.700')}
+            borderRadius="lg"
+            p={6}
+            boxShadow="sm"
+          >
+            <Flex align="center" mb={4}>
+              <Icon as={FiBell} mr={2} color="orange.500" />
+              <Heading size="md">最新提醒</Heading>
+            </Flex>
+            {notifications.length === 0 ? (
+              <Text color="gray.500" fontSize="sm" py={4} textAlign="center">
+                暂无未读提醒
+              </Text>
+            ) : (
+              <SimpleGrid columns={1} gap={3}>
+                {notifications.map((n: any) => (
+                  <Box
+                    key={n.id}
+                    p={3}
+                    bg={useColorModeValue('blue.50', 'blue.900')}
+                    borderRadius="md"
+                  >
+                    <HStack mb={1}>
+                      <Badge
+                        colorScheme={
+                          n.type === 'maintenance_overdue' ? 'red' :
+                          n.type === 'maintenance_due' ? 'orange' : 'blue'
+                        }
+                        fontSize="10px"
+                      >
+                        {n.type === 'maintenance_due' ? '即将到期' :
+                         n.type === 'maintenance_overdue' ? '已逾期' : '通知'}
+                      </Badge>
+                      <Text fontWeight="bold" fontSize="sm">{n.title}</Text>
+                    </HStack>
+                    <Text fontSize="xs" color="gray.600" noOfLines={2}>
+                      {n.content}
+                    </Text>
+                  </Box>
+                ))}
+              </SimpleGrid>
+            )}
           </Box>
         </GridItem>
       </Grid>

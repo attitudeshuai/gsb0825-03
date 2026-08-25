@@ -38,7 +38,7 @@ import {
   AlertDialogOverlay,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck } from 'react-icons/fi'
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiCheck, FiPlay, FiX } from 'react-icons/fi'
 import { maintenanceAPI, equipmentAPI } from '../services/api'
 
 const statusMap: any = {
@@ -65,7 +65,9 @@ export default function Maintenance() {
   const [page, setPage] = useState(1)
   const [selectedPlan, setSelectedPlan] = useState<any>(null)
   const [executeModalOpen, setExecuteModalOpen] = useState(false)
+  const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [executeResult, setExecuteResult] = useState('')
+  const [cancelReason, setCancelReason] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const { isOpen: isDeleteOpen, onOpen: onDeleteOpen, onClose: onDeleteClose } = useDisclosure()
   const cancelRef = useRef<any>()
@@ -162,8 +164,45 @@ export default function Maintenance() {
       toast({ title: '执行完成', status: 'success', duration: 2000 })
       setExecuteModalOpen(false)
       loadPlans()
+    } catch (error: any) {
+      toast({
+        title: '执行失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
+  const handleStart = async (plan: any) => {
+    try {
+      await maintenanceAPI.start(plan.id)
+      toast({ title: '已开始保养', status: 'success', duration: 2000 })
+      loadPlans()
+    } catch (error: any) {
+      toast({
+        title: '操作失败',
+        description: error.response?.data?.message,
+        status: 'error',
+        duration: 3000,
+      })
+    }
+  }
+
+  const handleCancel = (plan: any) => {
+    setSelectedPlan(plan)
+    setCancelReason('')
+    setCancelModalOpen(true)
+  }
+
+  const confirmCancel = async () => {
+    try {
+      await maintenanceAPI.cancel(selectedPlan.id, { reason: cancelReason })
+      toast({ title: '保养计划已取消', status: 'success', duration: 2000 })
+      setCancelModalOpen(false)
+      loadPlans()
     } catch (error) {
-      toast({ title: '执行失败', status: 'error', duration: 2000 })
+      toast({ title: '操作失败', status: 'error', duration: 2000 })
     }
   }
 
@@ -267,14 +306,44 @@ export default function Maintenance() {
                 <Td>
                   <HStack spacing={2}>
                     {plan.status === 'pending' && (
-                      <IconButton
-                        icon={<FiCheck />}
-                        size="sm"
-                        variant="ghost"
-                        colorScheme="green"
-                        onClick={() => handleExecute(plan)}
-                        aria-label="执行"
-                      />
+                      <>
+                        <IconButton
+                          icon={<FiPlay />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="cyan"
+                          onClick={() => handleStart(plan)}
+                          aria-label="开始保养"
+                        />
+                        <IconButton
+                          icon={<FiX />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="gray"
+                          onClick={() => handleCancel(plan)}
+                          aria-label="取消"
+                        />
+                      </>
+                    )}
+                    {plan.status === 'in_progress' && (
+                      <>
+                        <IconButton
+                          icon={<FiCheck />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="green"
+                          onClick={() => handleExecute(plan)}
+                          aria-label="完成"
+                        />
+                        <IconButton
+                          icon={<FiX />}
+                          size="sm"
+                          variant="ghost"
+                          colorScheme="gray"
+                          onClick={() => handleCancel(plan)}
+                          aria-label="取消"
+                        />
+                      </>
                     )}
                     <IconButton
                       icon={<FiEdit />}
@@ -345,11 +414,13 @@ export default function Maintenance() {
                     setFormData({ ...formData, equipmentId: e.target.value })
                   }
                 >
-                  {equipments.map((eq) => (
-                    <option key={eq.id} value={eq.id}>
-                      {eq.name}
-                    </option>
-                  ))}
+                  {equipments
+                    .filter((eq) => eq.status !== 'scrapped')
+                    .map((eq) => (
+                      <option key={eq.id} value={eq.id}>
+                        {eq.name}
+                      </option>
+                    ))}
                 </Select>
               </FormControl>
               <FormControl>
@@ -420,7 +491,7 @@ export default function Maintenance() {
       <Modal isOpen={executeModalOpen} onClose={() => setExecuteModalOpen(false)}>
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader>执行保养</ModalHeader>
+          <ModalHeader>完成保养</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
             <FormControl>
@@ -438,6 +509,32 @@ export default function Maintenance() {
             </Button>
             <Button colorScheme="green" onClick={confirmExecute}>
               确认完成
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={cancelModalOpen} onClose={() => setCancelModalOpen(false)}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>取消保养计划</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <FormControl>
+              <FormLabel>取消原因（选填）</FormLabel>
+              <Textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="请输入取消原因..."
+              />
+            </FormControl>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={() => setCancelModalOpen(false)}>
+              返回
+            </Button>
+            <Button colorScheme="gray" onClick={confirmCancel}>
+              确认取消
             </Button>
           </ModalFooter>
         </ModalContent>

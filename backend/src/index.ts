@@ -10,6 +10,8 @@ import equipmentRoutes from "./routes/equipment";
 import maintenanceRoutes from "./routes/maintenance";
 import repairRoutes from "./routes/repair";
 import userRoutes from "./routes/users";
+import notificationRoutes from "./routes/notifications";
+import { startScheduler } from "./services/scheduler";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -26,6 +28,7 @@ app.use("/api/equipment", equipmentRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
 app.use("/api/repair", repairRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 const initializeData = async () => {
   const userRepository = AppDataSource.getRepository(User);
@@ -80,6 +83,7 @@ AppDataSource.initialize()
   .then(async () => {
     console.log("数据库连接成功");
     await initializeData();
+    startScheduler();
     
     app.listen(PORT, () => {
       console.log(`服务器运行在 http://localhost:${PORT}`);
